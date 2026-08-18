@@ -1,8 +1,0 @@
-.env
-service-account.json
-leaderboard_message_id.json
-__pycache__/
-*.pyc
-.git/
-.gitignore
-README.md
