@@ -57,6 +57,10 @@ def get_week_start():
 def calculate_leaderboard(rows):
     week_start = get_week_start()
     totals = {}
+    weekly_counts = {}
+    all_time_totals = {}
+    all_time_counts = {}
+
     for row in rows:
         username = row["username"]
         if not username:
@@ -67,14 +71,26 @@ def calculate_leaderboard(rows):
         except (ValueError, TypeError):
             continue
 
+        # All-time stats count every valid row, regardless of week
+        all_time_totals[username] = all_time_totals.get(username, 0) + row["payout"]
+        all_time_counts[username] = all_time_counts.get(username, 0) + 1
+
         if payout_date < week_start:
-            continue
+            continue  # skip from THIS WEEK's totals, but already counted above for all-time
 
         totals[username] = totals.get(username, 0) + row["payout"]
+        weekly_counts[username] = weekly_counts.get(username, 0) + 1
 
     ranked = sorted(totals.items(), key=lambda x: x[1], reverse=True)
     total_payouts = sum(totals.values())
-    return ranked, total_payouts
+
+    stats = {
+        "weekly_counts": weekly_counts,
+        "all_time_totals": all_time_totals,
+        "all_time_counts": all_time_counts,
+    }
+
+    return ranked, total_payouts, stats
 
 
 def build_embed(ranked, total_payouts):
@@ -100,9 +116,11 @@ def build_embed(ranked, total_payouts):
 
 
 class LeaderboardDropdown(View):
-    def __init__(self, ranked):
+    def __init__(self, ranked, stats):
         super().__init__(timeout=None)  # never expires
         self.ranked_data = {username: total for username, total in ranked}
+        self.stats = stats
+        self.rank_positions = {username: i + 1 for i, (username, total) in enumerate(ranked)}
 
         if not ranked:
             return  # no dropdown if nobody has payouts yet
@@ -118,13 +136,21 @@ class LeaderboardDropdown(View):
 
     async def on_select(self, interaction: discord.Interaction):
         username = interaction.data["values"][0]
-        total = self.ranked_data.get(username, 0)
+        weekly_total = self.ranked_data.get(username, 0)
+        weekly_count = self.stats["weekly_counts"].get(username, 0)
+        all_time_total = self.stats["all_time_totals"].get(username, 0)
+        all_time_count = self.stats["all_time_counts"].get(username, 0)
+        rank = self.rank_positions.get(username)
 
         embed = discord.Embed(
             title=f"📊 {username}'s Stats",
             color=0x00BFFF
         )
-        embed.add_field(name="Total Payout (this week)", value=f"${total:,.2f}", inline=False)
+        embed.add_field(name="🏅 Current Rank", value=f"#{rank}" if rank else "Unranked", inline=True)
+        embed.add_field(name="💰 This Week", value=f"${weekly_total:,.2f}", inline=True)
+        embed.add_field(name="📨 Submissions This Week", value=str(weekly_count), inline=True)
+        embed.add_field(name="🏆 All-Time Total", value=f"${all_time_total:,.2f}", inline=True)
+        embed.add_field(name="📈 All-Time Submissions", value=str(all_time_count), inline=True)
 
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -147,9 +173,9 @@ async def update_leaderboard():
     global leaderboard_message
     try:
         rows = get_submissions()
-        ranked, total_payouts = calculate_leaderboard(rows)
+        ranked, total_payouts, stats = calculate_leaderboard(rows)
         embed = build_embed(ranked, total_payouts)
-        view = LeaderboardDropdown(ranked)
+        view = LeaderboardDropdown(ranked, stats)
 
         channel = client.get_channel(CHANNEL_ID)
         if channel is None:
