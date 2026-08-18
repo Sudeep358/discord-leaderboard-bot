@@ -207,12 +207,7 @@ async def update_leaderboard():
 
 @tree.command(name="ping", description="Check if the bot is online and responsive")
 async def ping(interaction: discord.Interaction):
-    latency_ms = round(client.latency * 1000)
-    await interaction.response.send_message(
-        f"🏓 Pong — Gateway latency: {latency_ms}ms",
-        ephemeral=True
-    )
-
+    await interaction.response.send_message("🏓 Pong! Bot is online.")
 @client.event
 async def on_ready():
     print(f"Logged in as {client.user}")
