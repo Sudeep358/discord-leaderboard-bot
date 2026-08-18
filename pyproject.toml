@@ -1,0 +1,11 @@
+[project]
+name = "discord-leaderboard-bot"
+version = "1.0.0"
+description = "Discord bot that posts a live weekly trading-payout leaderboard from a Google Sheet"
+requires-python = ">=3.10"
+dependencies = [
+    "discord.py>=2.3.0",
+    "python-dotenv>=1.0.0",
+    "gspread>=6.0.0",
+    "google-auth>=2.25.0",
+]
