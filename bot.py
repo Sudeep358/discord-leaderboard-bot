@@ -24,7 +24,6 @@ gc = gspread.authorize(creds)
 # Discord client
 intents = discord.Intents.default()
 client = discord.Client(intents=intents)
-tree = discord.app_commands.CommandTree(client)
 
 leaderboard_message = None  # holds the one persistent message we edit
 
@@ -175,7 +174,7 @@ async def update_leaderboard():
     try:
         rows = get_submissions()
         ranked, total_payouts, stats = calculate_leaderboard(rows)
-        embed = build_embed(ranked, total_payouts)
+        embed = build_embed(ranked, total_payouts, stats["display_names"])
         view = LeaderboardDropdown(ranked, stats)
 
         channel = client.get_channel(CHANNEL_ID)
@@ -205,17 +204,10 @@ async def update_leaderboard():
     except Exception as e:
         print(f"Failed to update leaderboard: {e}")
 
-@tree.command(name="ping", description="Check if the bot is online and responsive")
-async def ping(interaction: discord.Interaction):
-    latency_ms = round(client.latency * 1000)
-    await interaction.response.send_message(
-        f"🏓 Pong — Gateway latency: {latency_ms}ms",
-        ephemeral=True
-    )
+
 @client.event
 async def on_ready():
     print(f"Logged in as {client.user}")
-    await tree.sync()
     update_leaderboard.start()
 
 
