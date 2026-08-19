@@ -28,6 +28,34 @@ client = discord.Client(intents=intents)
 leaderboard_message = None  # holds the one persistent message we edit
 
 
+def parse_payout(value):
+    """Convert payout cell to float, handling $425, 1,000, empty, etc."""
+    if value is None or value == "":
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace("$", "").replace(",", "")
+    if not text or text == "Payout Amount?":
+        return 0.0
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
+def parse_date(value):
+    """Parse payout date from Typeform/Sheet (supports multiple formats)."""
+    if not value:
+        return None
+    text = str(value).strip()
+    for fmt in ("%m/%d/%Y", "%b %d, %Y", "%B %d, %Y"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
 def get_submissions():
     sheet = gc.open_by_key(SHEET_ID).sheet1
     rows = sheet.get_all_records()  # list of dicts, keyed by header row
@@ -38,10 +66,11 @@ def get_submissions():
         clean_row = {key.strip(): value for key, value in row.items()}
 
         submissions.append({
-            "username": clean_row.get("Discord Username"),
-            "prop_firm": clean_row.get("Prop Firm"),
-            "payout": float(clean_row.get("Payout Amount") or 0),
-            "date": clean_row.get("Payout Date"),
+            # Typeform → Google Sheet column names
+            "username": clean_row.get("What is your name?"),
+            "email": clean_row.get("What is your email?"),
+            "payout": parse_payout(clean_row.get("Payout Amount?")),
+            "date": clean_row.get("Payout Date:"),
         })
     return submissions
 
@@ -66,9 +95,8 @@ def calculate_leaderboard(rows):
         if not username:
             continue
 
-        try:
-            payout_date = datetime.strptime(row["date"], "%m/%d/%Y")
-        except (ValueError, TypeError):
+        payout_date = parse_date(row["date"])
+        if payout_date is None:
             continue
 
         # All-time stats count every valid row, regardless of week
@@ -174,7 +202,7 @@ async def update_leaderboard():
     try:
         rows = get_submissions()
         ranked, total_payouts, stats = calculate_leaderboard(rows)
-        embed = build_embed(ranked, total_payouts, stats["display_names"])
+        embed = build_embed(ranked, total_payouts)
         view = LeaderboardDropdown(ranked, stats)
 
         channel = client.get_channel(CHANNEL_ID)
